@@ -4,7 +4,7 @@
 // network clients); any other path is refused before a byte leaves.
 //
 // - The key travels in the `Authorization: Bearer` header only, to the base
-//   of the region and, on a redirect, to a host of the same Meraki domain
+//   of the region and, on a redirect, to a shard `n<digits>` of the same Meraki domain
 //   over HTTPS only (`n123.meraki.com` for `api.meraki.com`), never elsewhere.
 //   It is never in a URL, an error nor a log.
 // - One request at a time: `gate()` (given by the app) spaces them.
@@ -52,16 +52,34 @@ export function retryAfterOf(value, dateHeader) {
   return Math.max(0, at - now);
 }
 
-/** The `rel=next` link of a `Link` header, or undefined. */
+/**
+ * The `rel=next` link of a `Link` header: undefined when the header is absent
+ * or has no next page; throws a `format` error when it cannot be read with
+ * certainty (too long, a `rel` naming `next` without a usable link): a list is
+ * never taken for complete on a header that might hide a next page.
+ */
 export function nextLinkOf(header) {
-  if (typeof header !== 'string' || header.length > LIMITS.linkLength) return undefined;
-  for (const part of header.split(',')) {
-    const m = /^\s*<([^<>\s]+)>\s*((?:;\s*[^;]+)*)$/.exec(part);
-    if (!m) continue;
-    const params = m[2].split(';').map((p) => p.trim().toLowerCase());
-    if (params.some((p) => /^rel\s*=\s*"?next"?$/.test(p))) return m[1];
+  if (header === null || header === undefined || header === '') return undefined;
+  const unreadable = () => new MerakiError('format', 'next page not understood');
+  if (typeof header !== 'string' || header.length > LIMITS.linkLength) throw unreadable();
+  // Links are cut at `<…>`, never at a comma (a URL may hold one).
+  const links = [...header.matchAll(/<([^<>]*)>([^<]*)/g)];
+  let found;
+  let usable = 0;
+  for (const [, url, rest] of links) {
+    const rel = /;\s*rel\s*=\s*(?:"([^"]*)"|([^\s;,"]+))/i.exec(rest);
+    const tokens = (rel?.[1] ?? rel?.[2] ?? '').toLowerCase().split(/\s+/);
+    if (!tokens.includes('next')) continue;
+    if (url.trim() === '' || /\s/.test(url.trim())) throw unreadable();
+    usable += 1;
+    found ??= url.trim();
   }
-  return undefined;
+  // Every `rel` that names `next` (outside the URLs) must have given a link.
+  const named = header
+    .replace(/<[^<>]*>/g, '<>')
+    .match(/rel\s*=\s*(?:"[^"]*\bnext\b[^"]*"|[^\s;,"]*\bnext\b)/gi);
+  if ((named?.length ?? 0) !== usable) throw unreadable();
+  return found;
 }
 
 function queryOf(query = {}) {
@@ -88,8 +106,10 @@ export function createMeraki({
 }) {
   const root = new URL(base);
   const basePath = root.pathname.replace(/\/$/, '');
-  // `api.meraki.com` -> `meraki.com`: the domain a redirect may stay in.
+  // `api.meraki.com` -> `meraki.com`; a redirect may go to `n<digits>.meraki.com` (the
+  // shards the Meraki documentation names) over HTTPS, nowhere else.
   const domain = root.hostname.replace(/^api\./, '');
+  const shard = new RegExp(`^n\\d{1,6}\\.${domain.replace(/[.\\^$*+?()[\]{}|]/g, '\\$&')}$`);
   const requestTimeout = timeouts.request ?? TIMINGS.requestTimeout;
   const idleTimeout = timeouts.idle ?? TIMINGS.idleTimeout;
 
@@ -99,7 +119,7 @@ export function createMeraki({
       return undefined;
     const sameHost = url.host === root.host;
     const sameDomain =
-      redirect && url.protocol === 'https:' && url.hostname.endsWith(`.${domain}`) && !url.port;
+      redirect && url.protocol === 'https:' && shard.test(url.hostname) && !url.port;
     if (!sameHost && !sameDomain) return undefined;
     if (!url.pathname.startsWith(`${basePath}/`)) return undefined;
     const path = url.pathname.slice(basePath.length);

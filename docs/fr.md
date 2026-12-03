@@ -68,7 +68,7 @@ retard : gardez quelques minutes de délai d'absence.
 - **API désactivée** pour l'organisation, ou un ID d'organisation que la clé ne voit pas : dit dans
   le statut.
 - La clé est gardée par Gladys dans sa base, envoyée seulement dans l'en-tête `Authorization` à
-  l'API de la région choisie (et, sur une redirection, à un hôte du même domaine Meraki en HTTPS
+  l'API de la région choisie (et, sur une redirection, à un hôte `n123` du même domaine Meraki en HTTPS
   seulement). Elle n'est jamais écrite dans les journaux, le statut ni `/data` ; une clé refusée
   n'est retenue que sous forme de deux empreintes salées de 8 bits.
 - Les réponses sont bornées (4 Mo par page, 5 pages par liste, 20 s par requête).

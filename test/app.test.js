@@ -471,3 +471,90 @@ test('options only (tracked addresses) keep the session: no read sooner', async 
 test('all created devices stay listed: allCreated helper covers each kind', () => {
   assert.equal(allCreated().length, 8);
 });
+
+test('a Link header that cannot be read never makes a list complete: nobody is away', async (t) => {
+  const page1 = JSON.stringify([{ mac: 'aa:bb:cc:00:00:98', status: 'Online' }]);
+  const headers = (link) => ({ 'content-type': 'application/json', link });
+  const next = (srv) => `${srv.url}/api/v1/networks/N_100/clients?startingAfter=1`;
+  for (const [name, link] of [
+    ['comma in the URL', (srv) => `<${next(srv)},2>; rel=next`],
+    ['rel with several tokens', (srv) => `<${next(srv)}>; rel="next last"`],
+    ['header too long', () => `<${'x'.repeat(9000)}>; rel=next`],
+    ['next without a link', () => 'rel=next'],
+  ]) {
+    const ctx = await online(t, {
+      config: { away_delay: 0, poll_interval: 60, networks: 'N_100' },
+    });
+    assert.equal(stateOf(ctx, 'client', MAC1, F.PRESENCE), 1, name);
+    // From now on the first page lacks MAC1 and the Link header hides the rest.
+    ctx.mk.fail['/api/v1/networks/N_100/clients'] = () => reply(200, page1, headers(link(ctx.mk)));
+    await nextRead(ctx);
+    assert.notEqual(stateOf(ctx, 'client', MAC1, F.PRESENCE), 0, `${name}: not away`);
+    assert.match(statusText(ctx), /client list|incomplete|unreadable|clients/i, name);
+  }
+});
+
+test('devices: counts and "missing = offline" never come from a cut list', async (t) => {
+  const only = (ctx) =>
+    ctx.gladys.fake.states.filter((s) => s.device_feature_external_id.includes('q2sw-bbbb-0001'));
+  // 5 pages of 3 are read: the three default devices sit after them.
+  const state = defaultState();
+  state.devices = [
+    ...Array.from({ length: 15 }, (_, i) => ({
+      serial: `Q2FF-0000-${String(i).padStart(4, '0')}`,
+      productType: 'wireless',
+      status: 'online',
+    })),
+    ...state.devices,
+  ];
+  const cut = await online(t, { server: { state, pageSize: 3 }, config: { poll_interval: 60 } });
+  assert.equal(stateOf(cut, 'org', ORG, F.APS_ONLINE), undefined, 'AP count unknown');
+  assert.equal(stateOf(cut, 'org', ORG, F.SWITCHES_ONLINE), undefined, 'switch count unknown');
+  assert.equal(stateOf(cut, 'device', 'q2sw-bbbb-0001', F.ONLINE), undefined, 'not read: not 0');
+  assert.equal(stateOf(cut, 'device', 'q2xx-aaaa-0001', F.ONLINE), undefined);
+  assert.equal(only(cut).length, 0);
+  // A device without serial in a complete list: counts unknown, a missing device is not 0.
+  const odd = defaultState();
+  odd.devices = [odd.devices[0], { productType: 'switch', status: 'online' }];
+  const ctx = await online(t, { server: { state: odd }, config: { poll_interval: 60 } });
+  assert.equal(
+    stateOf(ctx, 'device', 'q2xx-aaaa-0001', F.ONLINE),
+    1,
+    'a readable one is published',
+  );
+  assert.equal(stateOf(ctx, 'org', ORG, F.APS_ONLINE), undefined);
+  assert.equal(stateOf(ctx, 'org', ORG, F.SWITCHES_ONLINE), undefined);
+  assert.equal(
+    stateOf(ctx, 'device', 'q2sw-bbbb-0001', F.ONLINE),
+    undefined,
+    'missing but list unsure',
+  );
+  assert.equal(stateOf(ctx, 'device', 'q2xx-aaaa-0002', F.ONLINE), undefined);
+});
+
+test('changing the networks forgets who was seen in the old ones', async (t) => {
+  const ctx = await online(t, { config: { away_delay: 30, poll_interval: 60, networks: 'N_100' } });
+  assert.equal(stateOf(ctx, 'client', MAC1, F.PRESENCE), 1);
+  assert.equal(ctx.app.lastSeen.size > 0, true);
+  await ctx.gladys.fake.configUpdated({
+    ...ctx.raw,
+    networks: 'N_200',
+    away_delay: 30,
+    poll_interval: 60,
+  });
+  await until(
+    ctx,
+    () => ctx.app.online && !ctx.app.reading && ctx.mk.asked('clients') >= 2,
+    'read',
+  );
+  await idle(ctx);
+  assert.equal(ctx.app.presenceOf(MAC1), undefined, 'seen in N_100 says nothing of N_200');
+  assert.equal(ctx.app.lastSeen.has(MAC1), false);
+});
+
+test('the key marks depend on the region too', () => {
+  const global = keyMarks('salt', 'global', KEY);
+  const canada = keyMarks('salt', 'canada', KEY);
+  assert.notDeepEqual(global, canada);
+  assert.deepEqual(global, keyMarks('salt', 'global', KEY));
+});

@@ -18,11 +18,12 @@ const ALL = [A, M, G, C, 'test/manifest.test.js', 'test/encoding.test.js'];
 const APP = 'src/app.js';
 const API = 'src/meraki.js';
 const MODEL = 'src/model.js';
+const STORE = 'src/store.js';
 
 /** [name, file, from (found exactly once), to, test files]. */
 export const MUTANTS = [
   ['read only: four routes', API, 'if (!allowedPath(path)) throw', 'if (false) throw', [M]],
-  ['GET only', API, "method: 'GET',", "method: 'POST',", [M, A]],
+  ['GET only', API, "method: 'GET',", "method: 'POST',", [M]],
   [
     'redirect to another domain refused',
     API,
@@ -157,10 +158,132 @@ export const MUTANTS = [
     [A],
   ],
   ['shutdown ends the gates', APP, '      gate.resolve();', '', [A, C]],
+  // Review r1.
+  [
+    'Link too long: an error',
+    API,
+    "typeof header !== 'string' || header.length > LIMITS.linkLength",
+    "typeof header !== 'string'",
+    [M, A],
+  ],
+  [
+    'Link rel read as tokens',
+    API,
+    "if (!tokens.includes('next')) continue;",
+    "if (tokens.join(' ') !== 'next') continue;",
+    [M, A],
+  ],
+  [
+    'a rel next without a link: an error',
+    API,
+    'if ((named?.length ?? 0) !== usable) throw unreadable();',
+    '',
+    [M, A],
+  ],
+  [
+    'a next link unusable: an error',
+    API,
+    "if (url.trim() === '' || /\\s/.test(url.trim())) throw unreadable();",
+    '',
+    [M],
+  ],
+  [
+    'Link cut at <>, not at commas',
+    API,
+    'header.matchAll(/<([^<>]*)>([^<]*)/g)',
+    "header.split(',').map((p) => /^\\s*<([^<>]*)>(.*)$/.exec(p) ?? ['', '', ''])",
+    [M, A],
+  ],
+  ['redirect host anchored at the start', API, '`^n\\\\d{1,6}', '`n\\\\d{1,6}', [M]],
+  ['redirect host anchored at the end', API, "'\\\\$&')}$`", "'\\\\$&')}`", [M]],
+  ['redirect shard: digits only', API, '\\\\d{1,6}', '\\\\w{1,6}', [M]],
+  [
+    'redirect: no port',
+    API,
+    'shard.test(url.hostname) && !url.port',
+    'shard.test(url.hostname)',
+    [M],
+  ],
+  [
+    'redirect: no userinfo',
+    API,
+    'url.protocol !== root.protocol || url.username || url.password || url.hash',
+    'url.protocol !== root.protocol || url.hash',
+    [M],
+  ],
+  [
+    'redirect: no fragment',
+    API,
+    'url.protocol !== root.protocol || url.username || url.password || url.hash',
+    'url.protocol !== root.protocol || url.username || url.password',
+    [M],
+  ],
+  [
+    'redirect: same protocol',
+    API,
+    'url.protocol !== root.protocol || url.username',
+    'url.username',
+    [M],
+  ],
+  [
+    'content-type JSON checked',
+    API,
+    'if (!/^application\\/json\\b/i.test(type)) {',
+    'if (false) {',
+    [M],
+  ],
+  [
+    'device counts: list complete',
+    APP,
+    'if (!d || !d.complete || d.unnamed > 0) return undefined;',
+    'if (!d || d.unnamed > 0) return undefined;',
+    [A],
+  ],
+  [
+    'device counts: every entry named',
+    APP,
+    'if (!d || !d.complete || d.unnamed > 0) return undefined;',
+    'if (!d || !d.complete) return undefined;',
+    [A],
+  ],
+  [
+    'missing device = 0 only in a complete list',
+    APP,
+    'else if (d.complete && d.unnamed === 0) add(id, 0);',
+    'else if (d.unnamed === 0) add(id, 0);',
+    [A],
+  ],
+  [
+    'missing device = 0 only when every entry is named',
+    APP,
+    'else if (d.complete && d.unnamed === 0) add(id, 0);',
+    'else if (d.complete) add(id, 0);',
+    [A],
+  ],
+  [
+    'other networks: nobody seen',
+    APP,
+    '        this.lastSeen.clear();\n        this.firstClientsAt = undefined;',
+    '        this.firstClientsAt = undefined;',
+    [A],
+  ],
+  [
+    'the region in the key marks',
+    STORE,
+    '${label}\\n${salt}\\n${region}\\n${key}',
+    '${label}\\n${salt}\\n${key}',
+    [A],
+  ],
 ];
 
 /** Equivalent mutants, with the reason (no test can tell them apart). */
 export const EQUIVALENT = [
+  [
+    'redirect HTTPS check of the shard',
+    API,
+    "redirect && url.protocol === 'https:' &&",
+    'the protocol of the target equals the base protocol (checked first, https for every region)',
+  ],
   [
     'later() bounded',
     APP,

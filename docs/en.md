@@ -64,7 +64,7 @@ minutes of away delay.
 - **API disabled** for the organization, or an organization ID not seen by the key: said in the
   status.
 - The key is kept by Gladys in its database, sent only in the `Authorization` header to the API of
-  the region chosen (and, on a redirect, to a host of the same Meraki domain over HTTPS only). It
+  the region chosen (and, on a redirect, to an `n123` host of the same Meraki domain over HTTPS only). It
   is never written in the logs, the status nor `/data`; a refused key is only remembered as two
   8-bit salted marks.
 - Answers are bounded (4 MB per page, 5 pages per list, 20 s per request).

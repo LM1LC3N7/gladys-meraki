@@ -131,15 +131,75 @@ test('pages: rel=next followed on the same origin and path only, 5 pages at most
   });
 });
 
-test('the Link header read: rel=next among others, quoted or not, bounded', () => {
+test('the Link header read: rel=next among others, quoted or not, tokens, commas in URLs', () => {
   assert.equal(
     nextLinkOf('<https://a/x?p=1>; rel=first, <https://a/x?p=2>; rel=next'),
     'https://a/x?p=2',
   );
   assert.equal(nextLinkOf('<https://a/x?p=2>; rel="next"'), 'https://a/x?p=2');
+  assert.equal(nextLinkOf('<https://a/x?p=2>; REL="Next"'), 'https://a/x?p=2');
+  assert.equal(nextLinkOf('<https://a/x?p=2>; rel="next last"'), 'https://a/x?p=2');
+  assert.equal(nextLinkOf('<https://a/x?p=2>; title="a, b"; rel=next'), 'https://a/x?p=2');
+  assert.equal(nextLinkOf('<https://a/x?ids=1,2&p=2>; rel=next'), 'https://a/x?ids=1,2&p=2');
+  assert.equal(
+    nextLinkOf('<https://a/x?ids=1,2&p=1>; rel=first, <https://a/x?p=2,3>; rel=next'),
+    'https://a/x?p=2,3',
+  );
   assert.equal(nextLinkOf('<https://a/x>; rel=last'), undefined);
-  assert.equal(nextLinkOf(`<https://a/${'x'.repeat(9000)}>; rel=next`), undefined);
+  assert.equal(nextLinkOf('<https://a/x?rel=next>; rel=last'), undefined);
+  assert.equal(nextLinkOf('<https://a/x>; rel="first last"'), undefined);
+  assert.equal(nextLinkOf('<https://a/x>; rel=nextpage'), undefined);
   assert.equal(nextLinkOf(undefined), undefined);
+  assert.equal(nextLinkOf(null), undefined);
+  assert.equal(nextLinkOf(''), undefined);
+});
+
+test('a Link header that may hide a next page is an error, never a complete list', () => {
+  const format = { kind: 'format' };
+  assert.throws(() => nextLinkOf(`<https://a/${'x'.repeat(9000)}>; rel=next`), format);
+  assert.throws(() => nextLinkOf('rel=next'), format);
+  assert.throws(() => nextLinkOf('https://a/x; rel="next"'), format);
+  assert.throws(() => nextLinkOf('<>; rel=next'), format);
+  assert.throws(() => nextLinkOf('<https://a/ x>; rel=next'), format);
+  assert.throws(() => nextLinkOf('<https://a/x>; rel=last; rel=next, rel="next"'), format);
+  assert.throws(() => nextLinkOf(42), format);
+});
+
+test('a list whose Link header cannot be read is an error (kind format), not complete', async (t) => {
+  for (const link of [
+    `<${'x'.repeat(9000)}>; rel=next`,
+    '<https://a/x>; rel="next", rel=next',
+    'garbage; rel=next',
+  ]) {
+    const srv = await server(t, { 'GET /api/v1/organizations': json([{ id: '1' }], { link }) });
+    await assert.rejects(client(srv).list('/organizations'), { kind: 'format' }, link);
+  }
+  // A URL with a comma is followed, not cut.
+  const paged = await server(t, {
+    'GET /api/v1/organizations': (r) =>
+      r.query.after
+        ? json([{ id: '2' }])
+        : json([{ id: '1' }], {
+            link: `<${srv0(r)}/api/v1/organizations?after=1,2>; rel="next last"`,
+          }),
+  });
+  const srv0 = () => paged.url;
+  assert.deepEqual((await client(paged).list('/organizations')).items, [{ id: '1' }, { id: '2' }]);
+});
+
+test('the answer must be JSON (content-type), whatever the body', async (t) => {
+  for (const type of ['text/html', 'text/plain; charset=utf-8', 'application/jsonx', undefined]) {
+    const srv = await server(t, {
+      'GET /api/v1/organizations': reply(200, '[]', type ? { 'content-type': type } : {}),
+    });
+    await assert.rejects(client(srv).list('/organizations'), { kind: 'format' }, String(type));
+  }
+  const ok = await server(t, {
+    'GET /api/v1/organizations': reply(200, '[]', {
+      'content-type': 'Application/JSON; charset=utf-8',
+    }),
+  });
+  assert.deepEqual(await client(ok).list('/organizations'), { items: [], complete: true });
 });
 
 test('redirects: never followed to another domain nor over HTTP; the key not sent there', async (t) => {
@@ -173,35 +233,87 @@ test('a redirect on the same host and an allowed path is followed (3 at most)', 
   assert.equal(loop.requests.length, 4);
 });
 
-test('a redirect to a shard of the same Meraki domain over HTTPS is allowed (route check)', async () => {
-  const seen = [];
-  const fetch = async (url) => {
-    seen.push(url);
-    if (url.startsWith('https://api.meraki.com/')) {
-      return new Response(null, {
-        status: 307,
-        headers: { location: 'https://n123.meraki.com/api/v1/organizations' },
-      });
-    }
+/** A fetch that redirects the first request to `location`; any other host answers 200. */
+function redirecting(location, seen) {
+  return async (url, init) => {
+    seen.push({ url, auth: init?.headers?.authorization ?? init?.headers?.Authorization });
+    if (seen.length === 1) return new Response(null, { status: 307, headers: { location } });
     return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } });
   };
+}
+
+test('a redirect to a shard n<digits> of the same Meraki domain over HTTPS is followed', async () => {
+  const seen = [];
+  const fetch = redirecting('https://n123.meraki.com/api/v1/organizations', seen);
   const api = createMeraki({ base: 'https://api.meraki.com/api/v1', key: KEY, fetch });
   assert.deepEqual(await api.list('/organizations'), { items: [], complete: true });
-  assert.deepEqual(seen, [
-    'https://api.meraki.com/api/v1/organizations',
-    'https://n123.meraki.com/api/v1/organizations',
-  ]);
-  const evil = async () =>
-    new Response(null, {
-      status: 307,
-      headers: { location: 'https://n1.meraki.com.evil.test/api/v1/organizations' },
-    });
-  await assert.rejects(
-    createMeraki({ base: 'https://api.meraki.com/api/v1', key: KEY, fetch: evil }).list(
-      '/organizations',
-    ),
-    { kind: 'redirect' },
+  assert.deepEqual(
+    seen.map((s) => s.url),
+    ['https://api.meraki.com/api/v1/organizations', 'https://n123.meraki.com/api/v1/organizations'],
   );
+  // The regional domains follow their own base.
+  const ca = [];
+  const canada = createMeraki({
+    base: 'https://api.meraki.ca/api/v1',
+    key: KEY,
+    fetch: redirecting('https://n5.meraki.ca/api/v1/organizations', ca),
+  });
+  assert.equal((await canada.list('/organizations')).complete, true);
+  assert.equal(ca.length, 2);
+});
+
+test('a redirect elsewhere is refused before anything is sent there', async () => {
+  for (const location of [
+    'https://n1.meraki.com.evil.tld/api/v1/organizations',
+    'https://evilmeraki.com/api/v1/organizations',
+    'https://nmeraki.com/api/v1/organizations',
+    'https://n123.evilmeraki.com/api/v1/organizations',
+    'https://x.n123.meraki.com/api/v1/organizations',
+    'https://a.b.meraki.com/api/v1/organizations',
+    'https://www.meraki.com/api/v1/organizations',
+    'https://nabc.meraki.com/api/v1/organizations',
+    'https://n.meraki.com/api/v1/organizations',
+    'https://meraki.com/api/v1/organizations',
+    'https://n123.meraki.com:8443/api/v1/organizations',
+    'https://n123.meraki.com:443x/api/v1/organizations',
+    'https://u:p@n123.meraki.com/api/v1/organizations',
+    'https://u@n123.meraki.com/api/v1/organizations',
+    'https://n123.meraki.com@evil.tld/api/v1/organizations',
+    'http://n123.meraki.com/api/v1/organizations',
+    'https://n123.meraki.com./api/v1/organizations',
+    'https://n123.meraki.com/api/v1/organizations#frag',
+    'https://n123.meraki.ca/api/v1/organizations',
+    'https://10.0.0.1/api/v1/organizations',
+    'https://[::1]/api/v1/organizations',
+    'https://n123.meraki.com/api/v1/devices/x/reboot',
+  ]) {
+    const seen = [];
+    const api = createMeraki({
+      base: 'https://api.meraki.com/api/v1',
+      key: KEY,
+      fetch: redirecting(location, seen),
+    });
+    await assert.rejects(api.list('/organizations'), { kind: 'redirect' }, location);
+    assert.equal(seen.length, 1, `nothing sent to ${location}`);
+  }
+  // Same host, other protocol: refused.
+  const down = [];
+  const plain = createMeraki({
+    base: 'http://127.0.0.1:9/api/v1',
+    key: KEY,
+    fetch: redirecting('https://127.0.0.1:9/api/v1/organizations', down),
+  });
+  await assert.rejects(plain.list('/organizations'), { kind: 'redirect' });
+  assert.equal(down.length, 1);
+  // The canadian base does not follow the global domain.
+  const seen = [];
+  const canada = createMeraki({
+    base: 'https://api.meraki.ca/api/v1',
+    key: KEY,
+    fetch: redirecting('https://n5.meraki.com/api/v1/organizations', seen),
+  });
+  await assert.rejects(canada.list('/organizations'), { kind: 'redirect' });
+  assert.equal(seen.length, 1);
 });
 
 test('an answer too large is cut before it is read whole (declared or streamed)', async (t) => {
