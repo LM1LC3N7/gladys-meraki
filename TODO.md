@@ -65,3 +65,7 @@ Handoff document: what is done, what was decided, what comes next.
 - Maybe: SSID and access point of each tracked client (`recentDeviceSerial`), the uplinks of the
   appliances, per-SSID counts, organization-wide client search (`/organizations/{id}/clients/search`)
   to avoid choosing networks.
+
+## Next patch
+
+- Review r2 minor (`_lots/lot27/reviews/meraki-r2.md`): one isolated Node 22 failure, not reproduced; suspect the "changing the networks" test that steps virtual time by 300 ms under a real 5 s bound: advance the time in one step.
