@@ -9,6 +9,8 @@ under the version it ships, and the section becomes the notes of the version's G
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-03
+
 ### Added
 
 - First version: a Meraki organization read through the official Dashboard API v1 with an API key
@@ -17,4 +19,5 @@ under the version it ships, and the section becomes the notes of the version's G
   incomplete list; one request at a time, 250 ms apart at least; 429/5xx pause kept in `/data`; a refused
   key kept as two 8-bit salted marks and never tried again alone; docs in English and French.
 
-[Unreleased]: https://github.com/LM1LC3N7/gladys-meraki/commits/main
+[Unreleased]: https://github.com/LM1LC3N7/gladys-meraki/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/LM1LC3N7/gladys-meraki/releases/tag/v0.1.1
