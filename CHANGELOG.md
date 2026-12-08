@@ -9,6 +9,8 @@ under the version it ships, and the section becomes the notes of the version's G
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-08
+
 ### Changed
 
 - Docs: trademark notice for Cisco Meraki (no logo: the Cisco trademark rules could not be read)
@@ -23,5 +25,6 @@ under the version it ships, and the section becomes the notes of the version's G
   incomplete list; one request at a time, 250 ms apart at least; 429/5xx pause kept in `/data`; a refused
   key kept as two 8-bit salted marks and never tried again alone; docs in English and French.
 
-[Unreleased]: https://github.com/LM1LC3N7/gladys-meraki/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/LM1LC3N7/gladys-meraki/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/LM1LC3N7/gladys-meraki/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/LM1LC3N7/gladys-meraki/releases/tag/v0.1.1

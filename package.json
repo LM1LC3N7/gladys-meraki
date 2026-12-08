@@ -1,6 +1,6 @@
 {
   "name": "gladys-meraki",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Gladys Assistant external integration for Cisco Meraki: the access points and switches online, the clients online and the presence of chosen MAC addresses, read only through the official Dashboard API v1 with an API key. Unofficial, not affiliated with Cisco nor Meraki.",
   "type": "module",
