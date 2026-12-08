@@ -30,3 +30,5 @@ the rules, `TODO.md` for the decisions and what comes next.
 
 Apache-2.0 (`LICENSE`). Written from the public documentation of the Dashboard API; no code of Cisco or
 Meraki is here. See `THIRD_PARTY_NOTICES.md`.
+
+Cisco Meraki and its logo are trademarks of Cisco Systems, Inc.

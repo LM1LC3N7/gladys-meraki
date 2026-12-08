@@ -68,3 +68,5 @@ minutes of away delay.
   is never written in the logs, the status nor `/data`; a refused key is only remembered as two
   8-bit salted marks.
 - Answers are bounded (4 MB per page, 5 pages per list, 20 s per request).
+
+Cisco Meraki and its logo are trademarks of Cisco Systems, Inc.

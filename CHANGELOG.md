@@ -9,6 +9,10 @@ under the version it ships, and the section becomes the notes of the version's G
 
 ## [Unreleased]
 
+### Changed
+
+- Docs: trademark notice for Cisco Meraki (no logo: the Cisco trademark rules could not be read)
+
 ## [0.1.1] - 2026-12-03
 
 ### Added

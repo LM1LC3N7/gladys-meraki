@@ -69,3 +69,4 @@ Handoff document: what is done, what was decided, what comes next.
 ## Next patch
 
 - Review r2 minor (`_lots/lot27/reviews/meraki-r2.md`): one isolated Node 22 failure, not reproduced; suspect the "changing the networks" test that steps virtual time by 300 ms under a real 5 s bound: advance the time in one step.
+- 2026-12-08 — Logo: none; the Cisco trademark pages (www.cisco.com/c/en/us/about/legal/trademarks.html and /site/us/en/about/legal/trademarks.html, meraki.cisco.com) answer 403, so no permission can be shown; holder read in the footer of https://documentation.meraki.com (© Cisco Systems, Inc.). Notice added.

@@ -72,3 +72,5 @@ retard : gardez quelques minutes de délai d'absence.
   seulement). Elle n'est jamais écrite dans les journaux, le statut ni `/data` ; une clé refusée
   n'est retenue que sous forme de deux empreintes salées de 8 bits.
 - Les réponses sont bornées (4 Mo par page, 5 pages par liste, 20 s par requête).
+
+Cisco Meraki et son logo sont des marques de Cisco Systems, Inc.
